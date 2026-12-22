@@ -54,7 +54,7 @@
   var MAX_SECONDS = 15 * 60;
   var $ = function (id) { return document.getElementById(id); };
   var parentOrigin = null, track = null, recorder = null, stream = null, context = null;
-  var blob = null, started = 0, seconds = 0, tick = null, frame = null, sent = false, awake = null;
+  var blob = null, started = 0, seconds = 0, tick = null, frame = null, sent = false, awake = null, slow = null;
 
   function say(text, kind) { $('status').textContent = text || ''; $('status').className = kind || ''; }
   function clock(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
@@ -77,18 +77,27 @@
       $('app').hidden = false; show('idle');
     }
     if (message.type === 'saved') {
+      clearTimeout(slow);
       sent = true; say('Sent! You can close this window or record another.', 'good');
       $('again').disabled = false; $('send').hidden = true;
     }
     if (message.type === 'failed') {
+      clearTimeout(slow);
       say('Not sent. ' + message.reason + ' Try again, or save a copy.', 'bad');
       $('send').disabled = $('again').disabled = false;
     }
   });
-  window.opener.postMessage({ type: 'ready' }, '*');
+  /* Phones can pause the practice page while this one is open, so keep asking. */
+  var asks = 0, asking = setInterval(ask, 1000);
+  function ask() {
+    if (parentOrigin) { clearInterval(asking); return; }
+    window.opener.postMessage({ type: 'ready' }, '*');
+    if (++asks === 6) $('intro').textContent = 'Still connecting. Switch to the Chorus Practice Room tab for a moment, then come back here.';
+  }
+  ask();
 
   function micProblem(err) {
-    if (err.name === 'NotAllowedError') return 'The microphone is blocked. Click the icon beside the web address and allow it. If you cannot, tell your teacher.';
+    if (err.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this site in your browser settings. If you cannot, tell your teacher.';
     if (err.name === 'NotFoundError') return 'No microphone was found. Check your headset.';
     if (err.name === 'NotReadableError') return 'Another tab or app is using the microphone. Close it and try again.';
     return 'The microphone did not start. ' + err.message;
@@ -105,7 +114,7 @@
   }
 
   function meter() {
-    context = new AudioContext();
+    context = new AudioContext(); context.resume();
     var analyser = context.createAnalyser(), data = new Float32Array(1024);
     analyser.fftSize = 1024; context.createMediaStreamSource(stream).connect(analyser);
     (function draw() {
@@ -117,15 +126,19 @@
   }
 
   $('record').onclick = async function () {
-    $('record').disabled = true; say('Allow the microphone if Chrome asks.');
+    $('record').disabled = true; say('Allow the microphone if your browser asks.');
     try {
+      /* Phones only allow sound that starts from a tap, so unlock the track now. */
+      if (track) { track.muted = true; track.play().then(function () { track.pause(); track.muted = false; }, function () { track.muted = false; }); }
       /* Speech clean-up is off because it damages sung notes. */
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       /* Keeps the screen on so a long piece is not cut off by sleep. */
       try { awake = await navigator.wakeLock.request('screen'); } catch (e) {}
       meter(); say('Get ready…');
       for (var n = 3; n > 0; n--) { $('clock').textContent = n; await new Promise(function (r) { setTimeout(r, 1000); }); }
-      var type = ['audio/webm;codecs=opus', 'audio/mp4'].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+      var types = ['audio/webm;codecs=opus', 'audio/mp4'];
+      if ('GestureEvent' in window) types.reverse(); /* Safari */
+      var type = types.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
       var chunks = [];
       recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 128000 });
       recorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
@@ -139,8 +152,11 @@
         $('send').hidden = false; $('send').disabled = false; show('review'); say('Listen back, then send it.');
       };
       recorder.start(1000); started = Date.now();
-      if (track && $('withTrack').checked) { track.currentTime = 0; await track.play(); }
       $('clock').textContent = '0:00'; show('live'); say('Recording');
+      if (track && $('withTrack').checked) {
+        track.muted = false; track.currentTime = 0;
+        track.play().catch(function () { say('Recording, but the track could not play on this device.', 'bad'); });
+      }
       tick = setInterval(function () {
         var s = (Date.now() - started) / 1000; $('clock').textContent = clock(s);
         if (s >= MAX_SECONDS && recorder.state === 'recording') recorder.stop();
@@ -155,7 +171,9 @@
   $('again').onclick = function () { $('playback').pause(); blob = null; $('clock').textContent = '0:00'; say(''); show('idle'); };
   $('send').onclick = function () {
     if (window.opener.closed) { say('The practice page was closed. Save a copy, reopen the page, and turn in the file there.', 'bad'); return; }
-    $('playback').pause(); $('send').disabled = $('again').disabled = true; say('Sending. Keep both windows open…');
+    $('playback').pause(); $('send').disabled = $('again').disabled = true; say('Sending. Keep both pages open…');
+    clearTimeout(slow);
+    slow = setTimeout(function () { say('Still sending. If you are on a phone, switch to the Chorus Practice Room tab to finish.'); }, 10000);
     window.opener.postMessage({ type: 'recording', blob: blob, length: clock(seconds) }, parentOrigin);
   };
   window.addEventListener('beforeunload', function (e) { if (blob && !sent) e.preventDefault(); });
