@@ -72,7 +72,7 @@
     if (message.type === 'start' && !parentOrigin) {
       parentOrigin = event.origin;
       $('title').textContent = message.track || 'Record without a track';
-      $('intro').textContent = 'Turn your volume up and don\'t use headphones. You can listen back before you send.';
+      $('intro').textContent = 'Make sure your voice comes through clearly over the track, while keeping the music loud enough to hear. You can listen back before you send.';
       if (message.audio instanceof Blob) { track = new Audio(URL.createObjectURL(message.audio)); track.preload = 'auto'; }
       $('app').hidden = false; show('idle');
     }
