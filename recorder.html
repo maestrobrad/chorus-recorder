@@ -114,7 +114,7 @@
   }
 
   function meter() {
-    context = new AudioContext(); context.resume();
+    context.resume();
     var analyser = context.createAnalyser(), data = new Float32Array(1024);
     analyser.fftSize = 1024; context.createMediaStreamSource(stream).connect(analyser);
     (function draw() {
@@ -128,7 +128,8 @@
   $('record').onclick = async function () {
     $('record').disabled = true; say('Allow the microphone if your browser asks.');
     try {
-      /* Phones only allow sound that starts from a tap, so unlock the track now. */
+      /* Phones only allow sound that starts from a tap, so start the meter and unlock the track now. */
+      context = new AudioContext(); context.resume();
       if (track) { track.muted = true; track.play().then(function () { track.pause(); track.muted = false; }, function () { track.muted = false; }); }
       /* Speech clean-up is off because it damages sung notes. */
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
