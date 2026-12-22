@@ -32,6 +32,8 @@
   main.wide #bar { position:sticky; top:0; z-index:2; background:#eaf1fc; padding:8px 0 4px; border-bottom:1px solid var(--line); }
   main.wide.review #bar { position:static; border:0; }
   main.wide #clock { font-size:40px; margin:0 0 8px; }
+  #musicToggle[aria-pressed=true] { background:var(--go); border-color:var(--go); color:#fff; }
+  #pdf { width:100%; min-height:48px; padding:8px 10px; font:inherit; color:inherit; background:#fff; border:1.5px solid #6e82a8; border-radius:8px; }
   #musicBox { margin-top:18px; } #musicNote { font-weight:600; }
   [hidden] { display:none !important; }
 </style>
@@ -56,7 +58,14 @@
     </div>
   </div>
   <p id="status" role="status"></p>
-  <section id="musicBox" aria-label="Sheet music" hidden><p id="musicNote"></p><div id="pages"></div></section>
+  <section id="musicBox" aria-label="Sheet music" hidden>
+    <button id="musicToggle" type="button" aria-pressed="false">Show Sheet Music</button>
+    <div id="music" hidden>
+      <p id="pdfRow" hidden><select id="pdf" aria-label="Choose the music"></select></p>
+      <p id="musicNote" role="status"></p>
+      <div id="pages"></div>
+    </div>
+  </section>
 </main>
 <script src="music.js"></script>
 <script>
@@ -86,13 +95,18 @@
       $('intro').textContent = 'Make sure your voice comes through clearly over the track, while keeping the music loud enough to hear. You can listen back before you send.';
       if (message.audio instanceof Blob) { track = new Audio(URL.createObjectURL(message.audio)); track.preload = 'auto'; }
       if (message.music) {
-        $('main').classList.add('wide'); $('musicBox').hidden = false;
-        if (message.music.file) openMusic(message.music.file);
-        else $('musicNote').textContent = 'The sheet music is still loading. If it does not appear, switch to the Practice Room tab for a moment.';
+        message.music.items.forEach(function (p) { $('pdf').add(new Option(p.name, p.id)); });
+        $('pdf').value = message.music.id; $('pdfRow').hidden = message.music.items.length < 2;
+        $('musicBox').hidden = false;
+        if (recall() === 'on') toggleMusic();
       }
       $('app').hidden = false; show('idle');
     }
-    if (message.type === 'music' && message.file instanceof Blob) openMusic(message.file);
+    if (message.type === 'music' && message.id === $('pdf').value) {
+      clearTimeout(waiting);
+      if (message.file instanceof Blob) openMusic(message.file, message.id);
+      else { asked = ''; musicReady = true; gate(); $('musicNote').textContent = 'The sheet music did not load. Tap Hide, then Show, to try again. You can still record.'; }
+    }
     if (message.type === 'saved') {
       clearTimeout(slow);
       sent = true; say('Sent! You can close this window or record another.', 'good');
@@ -113,11 +127,43 @@
   }
   ask();
 
-  function openMusic(file) {
+  var musicOn = false, musicReady = true, asked = '', waiting = null, viewer = null;
+  function recall() { try { return localStorage.getItem('music'); } catch (e) { return ''; } }
+  function toggleMusic() {
+    musicOn = !musicOn;
+    try { localStorage.setItem('music', musicOn ? 'on' : 'off'); } catch (e) {}
+    $('music').hidden = !musicOn; $('main').classList.toggle('wide', musicOn);
+    $('musicToggle').textContent = musicOn ? 'Hide Sheet Music' : 'Show Sheet Music';
+    $('musicToggle').setAttribute('aria-pressed', String(musicOn));
+    if (musicOn) askMusic();
+    gate();
+  }
+  /* Recording, and the track with it, waits until the first page of music can be seen. */
+  function gate() {
+    var wait = musicOn && !musicReady;
+    $('record').disabled = wait;
+    $('record').textContent = wait ? 'Waiting for the music…' : 'Record';
+  }
+  function askMusic() {
+    if (asked === $('pdf').value) return;
+    musicReady = false; gate();
+    asked = $('pdf').value;
+    if (viewer) viewer.close();
+    viewer = null; $('pages').innerHTML = ''; $('musicNote').textContent = 'Loading the sheet music…';
+    window.opener.postMessage({ type: 'wantMusic', id: asked }, parentOrigin);
+    clearTimeout(waiting);
+    waiting = setTimeout(function () {
+      $('musicNote').textContent = 'Still loading. On a phone, switch to the Practice Room tab for a moment, then come back. Or tap Hide Sheet Music to record without it.';
+    }, 8000);
+  }
+  $('musicToggle').onclick = toggleMusic;
+  $('pdf').onchange = askMusic;
+  function openMusic(file, id) {
     $('musicNote').textContent = 'Opening the sheet music…';
-    Promise.resolve().then(function () { return window.showMusic($('pages'), file); })
-      .then(function () { $('musicNote').textContent = ''; },
-        function () { $('musicNote').textContent = 'The sheet music could not be shown here. You can still record.'; });
+    Promise.resolve().then(function () { return window.showMusic($('pages'), file); }).then(function (opened) {
+      if (id !== $('pdf').value) { opened.close(); return; }
+      viewer = opened; $('musicNote').textContent = ''; musicReady = true; gate();
+    }, function () { musicReady = true; gate(); $('musicNote').textContent = 'The sheet music could not be shown here. You can still record.'; });
   }
 
   /* Phones can cut off the microphone when another tab or app is in front. */
@@ -219,7 +265,7 @@
       if (recorder && recorder.state === 'recording') { recorder.onstop = null; recorder.stop(); }
       cleanUp(); $('clock').textContent = '0:00'; show('idle'); say(micProblem(err), 'bad');
     }
-    $('record').disabled = false;
+    gate();
   };
   $('stop').onclick = function () { if (recorder.state === 'recording') recorder.stop(); };
   $('again').onclick = function () { $('playback').pause(); blob = null; $('clock').textContent = '0:00'; say(''); show('idle'); };

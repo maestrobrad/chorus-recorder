@@ -43,6 +43,8 @@
       });
     }
 
+    var shown, firstPage = new Promise(function (r) { shown = r; });
+
     async function draw(holder) {
       if (holder.drawn || closed) return;
       holder.drawn = true;
@@ -56,6 +58,7 @@
         await page.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise;
         if (holder.drawn && !closed) holder.replaceChildren(canvas);
       } catch (e) { holder.drawn = false; }
+      if (holder.number === 1) shown();
     }
     function drop(holder) {
       if (!holder.drawn) return;
@@ -70,6 +73,7 @@
       stack.appendChild(holder); watch.observe(holder);
     }
     around(1);
-    return { close: function () { closed = true; watch.disconnect(); box.innerHTML = ''; doc.destroy(); } };
+    await firstPage;
+    return { close: function () { closed = true; shown(); watch.disconnect(); box.innerHTML = ''; doc.destroy(); } };
   };
 })();
