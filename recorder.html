@@ -7,7 +7,7 @@
 <title>Chorus Recorder</title>
 <!-- This page stores nothing and contacts no server. It hands the recording back
      to the Google Apps Script page that opened it, and to nothing else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self'; worker-src 'self' blob:; media-src blob:; img-src data: blob:; font-src data: blob:">
 <style>
   :root { color-scheme: light; --ink:#0a1f44; --soft:#4a5b7c; --line:#c5d2e8; --go:#0b3d91; --rec:#b92d27; }
   * { box-sizing:border-box; }
@@ -27,19 +27,27 @@
   label { display:flex; gap:10px; align-items:center; margin-bottom:16px; } input { width:22px; height:22px; flex:none; }
   audio { width:100%; margin-bottom:14px; }
   #status { font-weight:600; min-height:1.5em; margin-top:8px; } #status.bad { color:var(--rec); } #status.good { color:var(--go); }
+  main.wide { max-width:900px; }
+  main.wide #app { display:contents; }
+  main.wide #bar { position:sticky; top:0; z-index:2; background:#eaf1fc; padding:8px 0 4px; border-bottom:1px solid var(--line); }
+  main.wide.review #bar { position:static; border:0; }
+  main.wide #clock { font-size:40px; margin:0 0 8px; }
+  #musicBox { margin-top:18px; } #musicNote { font-weight:600; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
-<main>
+<main id="main">
   <h1 id="title">Chorus Recorder</h1>
   <p class="soft" id="intro">Connecting to the practice page…</p>
   <div id="app" hidden>
+    <div id="bar">
     <div id="clock">0:00</div>
     <div class="meter" aria-hidden="true"><div id="level"></div></div>
     <label id="withTrackRow" hidden><input type="checkbox" id="withTrack" checked> Play the track while I sing</label>
     <button id="record" type="button">Record</button>
     <button id="stop" type="button" hidden>Stop</button>
+    </div>
     <div id="review" hidden>
       <audio id="playback" controls></audio>
       <button id="send" type="button">Send to teacher</button>
@@ -48,19 +56,22 @@
     </div>
   </div>
   <p id="status" role="status"></p>
+  <section id="musicBox" aria-label="Sheet music" hidden><p id="musicNote"></p><div id="pages"></div></section>
 </main>
+<script src="music.js"></script>
 <script>
 (function () {
   var MAX_SECONDS = 15 * 60;
   var $ = function (id) { return document.getElementById(id); };
   var parentOrigin = null, track = null, recorder = null, stream = null, context = null;
-  var blob = null, started = 0, seconds = 0, tick = null, frame = null, sent = false, awake = null, slow = null;
+  var blob = null, started = 0, seconds = 0, tick = null, frame = null, sent = false, awake = null, slow = null, left = false;
 
   function say(text, kind) { $('status').textContent = text || ''; $('status').className = kind || ''; }
   function clock(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
   function show(name) {
     $('record').hidden = name !== 'idle'; $('stop').hidden = name !== 'live'; $('review').hidden = name !== 'review';
     $('withTrackRow').hidden = !track || name !== 'idle';
+    $('main').classList.toggle('review', name === 'review');
     $('clock').className = name === 'live' ? 'live' : '';
   }
 
@@ -74,8 +85,14 @@
       $('title').textContent = message.track || 'Record without a track';
       $('intro').textContent = 'Make sure your voice comes through clearly over the track, while keeping the music loud enough to hear. You can listen back before you send.';
       if (message.audio instanceof Blob) { track = new Audio(URL.createObjectURL(message.audio)); track.preload = 'auto'; }
+      if (message.music) {
+        $('main').classList.add('wide'); $('musicBox').hidden = false;
+        if (message.music.file) openMusic(message.music.file);
+        else $('musicNote').textContent = 'The sheet music is still loading. If it does not appear, switch to the Practice Room tab for a moment.';
+      }
       $('app').hidden = false; show('idle');
     }
+    if (message.type === 'music' && message.file instanceof Blob) openMusic(message.file);
     if (message.type === 'saved') {
       clearTimeout(slow);
       sent = true; say('Sent! You can close this window or record another.', 'good');
@@ -95,6 +112,18 @@
     if (++asks === 6) $('intro').textContent = 'Still connecting. Switch to the Chorus Practice Room tab for a moment, then come back here.';
   }
   ask();
+
+  function openMusic(file) {
+    $('musicNote').textContent = 'Opening the sheet music…';
+    Promise.resolve().then(function () { return window.showMusic($('pages'), file); })
+      .then(function () { $('musicNote').textContent = ''; },
+        function () { $('musicNote').textContent = 'The sheet music could not be shown here. You can still record.'; });
+  }
+
+  /* Phones can cut off the microphone when another tab or app is in front. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && recorder && recorder.state === 'recording') left = true;
+  });
 
   function micProblem(err) {
     if (err.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this site in your browser settings. If you cannot, tell your teacher.';
@@ -172,9 +201,11 @@
         $('playback').src = $('copy').href = URL.createObjectURL(blob);
         $('copy').download = 'chorus-recording' + (blob.type === 'audio/mp4' ? '.m4a' : '.webm');
         $('clock').textContent = clock(seconds); sent = false;
-        $('send').hidden = false; $('send').disabled = false; show('review'); say('Listen back, then send it.');
+        $('send').hidden = false; $('send').disabled = false; show('review');
+        if (left) say('You left this page while recording, so part of your voice may be missing. Listen all the way through before you send.', 'bad');
+        else say('Listen back, then send it.');
       };
-      recorder.start(1000); started = Date.now();
+      left = false; recorder.start(1000); started = Date.now();
       $('clock').textContent = '0:00'; show('live'); say('Recording');
       if (track && $('withTrack').checked) {
         track.muted = false; track.currentTime = 0;
