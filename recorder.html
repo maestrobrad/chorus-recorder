@@ -103,6 +103,28 @@
     return 'The microphone did not start. ' + err.message;
   }
 
+  /* Chrome and Android leave the length out of WebM files, so players show 0:00. This writes it in. */
+  async function addLength(file, ms) {
+    try {
+      if (file.type !== 'audio/webm') return file;
+      var head = new Uint8Array(await file.slice(0, 4096).arrayBuffer()), at = -1;
+      for (var i = 0; i < head.length - 12; i++) {
+        if (head[i] === 0x15 && head[i + 1] === 0x49 && head[i + 2] === 0xA9 && head[i + 3] === 0x66) { at = i + 4; break; }
+      }
+      if (at < 0) return file;
+      var width = Math.clz32(head[at]) - 23, size = head[at] & (0xFF >> width);
+      for (var j = 1; j < width; j++) size = size * 256 + head[at + j];
+      var start = at + width, end = start + size;
+      if (width > 8 || end > head.length) return file;
+      for (var k = start; k < end - 2; k++) if (head[k] === 0x44 && head[k + 1] === 0x89 && head[k + 2] === 0x88) return file;
+      var newSize = new Uint8Array(8), total = size + 11;
+      newSize[0] = 1; new DataView(newSize.buffer).setUint32(4, total);
+      var length = new Uint8Array(11); length.set([0x44, 0x89, 0x88]);
+      new DataView(length.buffer).setFloat64(3, ms);
+      return new Blob([head.slice(0, at), newSize, head.slice(start, end), length, file.slice(end)], { type: file.type });
+    } catch (e) { return file; }
+  }
+
   function cleanUp() {
     clearInterval(tick); cancelAnimationFrame(frame); $('level').style.transform = 'scaleX(0)';
     if (track) track.pause();
@@ -143,9 +165,9 @@
       var chunks = [];
       recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 128000 });
       recorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
-      recorder.onstop = function () {
+      recorder.onstop = async function () {
         seconds = (Date.now() - started) / 1000; cleanUp();
-        blob = new Blob(chunks, { type: recorder.mimeType.split(';')[0] });
+        blob = await addLength(new Blob(chunks, { type: recorder.mimeType.split(';')[0] }), seconds * 1000);
         if ($('playback').src) URL.revokeObjectURL($('playback').src);
         $('playback').src = $('copy').href = URL.createObjectURL(blob);
         $('copy').download = 'chorus-recording' + (blob.type === 'audio/mp4' ? '.m4a' : '.webm');
