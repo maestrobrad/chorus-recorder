@@ -9,21 +9,21 @@
      to the Google Apps Script page that opened it, and to nothing else. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; img-src data:">
 <style>
-  :root { color-scheme: light; --ink:#16302e; --soft:#516764; --line:#c3d0cd; --go:#17645c; --rec:#b92d27; }
+  :root { color-scheme: light; --ink:#0a1f44; --soft:#4a5b7c; --line:#c5d2e8; --go:#0b3d91; --rec:#b92d27; }
   * { box-sizing:border-box; }
-  body { margin:0; padding:24px; background:#edf2f0; color:var(--ink); font:17px/1.5 Roboto, Verdana, sans-serif; }
+  body { margin:0; padding:24px; background:#eaf1fc; color:var(--ink); font:17px/1.5 system-ui, Roboto, sans-serif; }
   main { max-width:440px; margin:0 auto; }
   h1 { font-size:24px; line-height:1.2; margin:0 0 4px; overflow-wrap:anywhere; }
   p { margin:0 0 14px; } .soft { color:var(--soft); }
   #clock { font-size:64px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; margin:22px 0 14px; }
   #clock.live { color:var(--rec); }
-  .meter { height:14px; background:#fff; border:1px solid #7d918e; border-radius:7px; overflow:hidden; margin-bottom:18px; }
+  .meter { height:14px; background:#fff; border:1px solid #6e82a8; border-radius:7px; overflow:hidden; margin-bottom:18px; }
   #level { height:100%; width:100%; background:var(--go); transform:scaleX(0); transform-origin:left; }
   button, a.button { display:inline-block; min-height:50px; padding:11px 20px; margin:0 8px 10px 0; font:inherit; font-weight:700; border-radius:8px; border:2px solid var(--ink); background:#fff; color:var(--ink); cursor:pointer; text-decoration:none; }
   button:disabled { opacity:.5; cursor:default; }
   #record, #stop { background:var(--rec); border-color:var(--rec); color:#fff; }
   #send { background:var(--go); border-color:var(--go); color:#fff; }
-  :focus-visible { outline:3px solid #e3a008; outline-offset:2px; }
+  :focus-visible { outline:3px solid #f2a900; outline-offset:2px; }
   label { display:flex; gap:10px; align-items:center; margin-bottom:16px; } input { width:22px; height:22px; flex:none; }
   audio { width:100%; margin-bottom:14px; }
   #status { font-weight:600; min-height:1.5em; margin-top:8px; } #status.bad { color:var(--rec); } #status.good { color:var(--go); }
@@ -72,7 +72,7 @@
     if (message.type === 'start' && !parentOrigin) {
       parentOrigin = event.origin;
       $('title').textContent = message.track || 'Record without a track';
-      $('intro').textContent = 'Headphones on. You can listen back before you send.';
+      $('intro').textContent = 'Turn your volume up and don\'t use headphones. You can listen back before you send.';
       if (message.audio instanceof Blob) { track = new Audio(URL.createObjectURL(message.audio)); track.preload = 'auto'; }
       $('app').hidden = false; show('idle');
     }
@@ -98,7 +98,7 @@
 
   function micProblem(err) {
     if (err.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this site in your browser settings. If you cannot, tell your teacher.';
-    if (err.name === 'NotFoundError') return 'No microphone was found. Check your headset.';
+    if (err.name === 'NotFoundError') return 'No microphone was found. Check that one is connected.';
     if (err.name === 'NotReadableError') return 'Another tab or app is using the microphone. Close it and try again.';
     return 'The microphone did not start. ' + err.message;
   }
