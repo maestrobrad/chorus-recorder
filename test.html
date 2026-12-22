@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chromebook Recording Test</title>
+<!-- Nothing recorded here is saved or sent anywhere. -->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 20px; background:#edf2f0; color:#16302e; font:17px/1.5 Roboto, Verdana, sans-serif; }
+  main { max-width:620px; margin:0 auto; }
+  h1 { font-size:28px; line-height:1.2; margin:0 0 6px; } p { margin:0 0 18px; }
+  ol { list-style:none; margin:0 0 20px; padding:0; background:#fff; border:1px solid #c3d0cd; border-radius:10px; }
+  li { padding:12px 16px; } li + li { border-top:1px solid #c3d0cd; }
+  li b { float:right; margin-left:16px; } .pass b { color:#17645c; } .fail b { color:#b92d27; }
+  li span { display:block; color:#b92d27; } li span:empty { display:none; }
+  button { min-height:52px; padding:12px 22px; font:inherit; font-weight:700; color:#fff; background:#b92d27; border:0; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.5; } :focus-visible { outline:3px solid #e3a008; outline-offset:2px; }
+  audio { width:100%; margin-top:16px; } #result { font-weight:700; margin-top:18px; } [hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chromebook Recording Test</h1>
+  <p>Click Start, allow the microphone, and sing for five seconds. Nothing is saved or sent.</p>
+  <ol>
+    <li id="page" class="pass">This page opens<b>Pass</b><span></span></li>
+    <li id="popup">Pop-up window opens and answers<b>Waiting</b><span></span></li>
+    <li id="mic">Microphone is allowed<b>Waiting</b><span></span></li>
+    <li id="sound">Microphone hears you<b>Waiting</b><span></span></li>
+    <li id="rec">Recording is made<b>Waiting</b><span></span></li>
+  </ol>
+  <button id="start" type="button">Start test</button>
+  <audio id="play" controls hidden></audio>
+  <p id="result" role="status"></p>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  if (location.hash === '#popup' && window.opener) {
+    window.opener.postMessage('popup-ok', location.origin);
+    document.querySelector('main').textContent = 'Pop-up works. You can close this window.';
+    setTimeout(window.close, 800);
+    return;
+  }
+  function mark(id, ok, why) {
+    $(id).className = ok ? 'pass' : 'fail'; $(id).querySelector('b').textContent = ok ? 'Pass' : 'Fail';
+    $(id).querySelector('span').textContent = why || ''; return ok;
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function popupTest() {
+    return new Promise(function (done) {
+      var timer = setTimeout(function () { finish(false, 'The window opened but did not answer.'); }, 8000);
+      function finish(ok, why) { clearTimeout(timer); window.removeEventListener('message', heard); done(mark('popup', ok, why)); }
+      function heard(e) { if (e.origin === location.origin && e.data === 'popup-ok') finish(true); }
+      window.addEventListener('message', heard);
+      if (!window.open(location.pathname + '#popup', '_blank', 'width=420,height=300')) finish(false, 'Pop-ups are blocked for this site.');
+    });
+  }
+  $('start').onclick = async function () {
+    $('start').disabled = true; $('play').hidden = true; $('result').textContent = '';
+    ['popup', 'mic', 'sound', 'rec'].forEach(function (id) {
+      $(id).className = ''; $(id).querySelector('b').textContent = 'Waiting'; $(id).querySelector('span').textContent = '';
+    });
+    var good = await popupTest(), stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      mark('mic', true);
+    } catch (e) {
+      good = mark('mic', false, e.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is blocked (' + e.name + ').');
+    }
+    if (stream) {
+      try {
+        var context = new AudioContext(), analyser = context.createAnalyser(), data = new Float32Array(2048), peak = 0, chunks = [];
+        context.createMediaStreamSource(stream).connect(analyser);
+        var recorder = new MediaRecorder(stream), stopped = new Promise(function (r) { recorder.onstop = r; });
+        recorder.ondataavailable = function (e) { chunks.push(e.data); };
+        recorder.start();
+        for (var i = 0; i < 100; i++) {
+          if (i % 20 === 0) $('result').textContent = 'Sing now: ' + (5 - i / 20);
+          analyser.getFloatTimeDomainData(data);
+          data.forEach(function (v) { peak = Math.max(peak, Math.abs(v)); });
+          await wait(50);
+        }
+        recorder.stop(); await stopped; context.close();
+        good = mark('sound', peak > 0.02, peak > 0.02 ? '' : 'It was silent. Check the headset and microphone settings.') && good;
+        var blob = new Blob(chunks, { type: recorder.mimeType });
+        good = mark('rec', blob.size > 1000, blob.size > 1000 ? '' : 'The recording was empty.') && good;
+        $('play').src = URL.createObjectURL(blob); $('play').hidden = false;
+      } catch (e) { good = mark('rec', false, e.message); }
+      stream.getTracks().forEach(function (t) { t.stop(); });
+    }
+    $('result').textContent = good ? 'Everything passed. Play your recording to check how it sounds.' : 'Something failed. Take a screenshot of this page for IT.';
+    $('start').textContent = 'Run again'; $('start').disabled = false;
+  };
+})();
+</script>
+</body>
+</html>
