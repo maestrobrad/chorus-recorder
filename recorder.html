@@ -27,6 +27,9 @@
   label { display:flex; gap:10px; align-items:center; margin-bottom:16px; } input { width:22px; height:22px; flex:none; }
   audio { width:100%; margin-bottom:14px; }
   #status { font-weight:600; min-height:1.5em; margin-top:8px; } #status.bad { color:var(--rec); } #status.good { color:var(--go); }
+  #startTrack { background:var(--go); border-color:var(--go); color:#fff; }
+  #notes { margin-top:18px; padding:14px 16px; background:#fff; border-radius:8px; }
+  #notes h2 { font-size:17px; margin:0 0 2px; } #notes p { white-space:pre-line; overflow-wrap:anywhere; } #notes > :last-child { margin-bottom:0; }
   main.wide { max-width:900px; }
   main.wide #app { display:contents; }
   main.wide #bar { position:sticky; top:0; z-index:2; background:#eaf1fc; padding:8px 0 4px; border-bottom:1px solid var(--line); }
@@ -48,6 +51,7 @@
     <div class="meter" aria-hidden="true"><div id="level"></div></div>
     <label id="withTrackRow" hidden><input type="checkbox" id="withTrack" checked> Play the track while I sing</label>
     <button id="record" type="button">Record</button>
+    <button id="startTrack" type="button" hidden>Start the track</button>
     <button id="stop" type="button" hidden>Stop</button>
     </div>
     <div id="review" hidden>
@@ -58,6 +62,7 @@
     </div>
   </div>
   <p id="status" role="status"></p>
+  <section id="notes" aria-label="What you wrote on your form" hidden></section>
   <section id="musicBox" aria-label="Sheet music" hidden>
     <button id="musicToggle" type="button" aria-pressed="false">Show Sheet Music</button>
     <div id="music" hidden>
@@ -73,12 +78,12 @@
   var MAX_SECONDS = 15 * 60;
   var $ = function (id) { return document.getElementById(id); };
   var parentOrigin = null, track = null, recorder = null, stream = null, context = null;
-  var blob = null, started = 0, seconds = 0, tick = null, frame = null, sent = false, awake = null, slow = null, left = false;
+  var blob = null, started = 0, seconds = 0, tick = null, frame = null, sent = false, awake = null, slow = null, left = false, speakFirst = false;
 
   function say(text, kind) { $('status').textContent = text || ''; $('status').className = kind || ''; }
   function clock(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
   function show(name) {
-    $('record').hidden = name !== 'idle'; $('stop').hidden = name !== 'live'; $('review').hidden = name !== 'review';
+    $('record').hidden = name !== 'idle'; $('stop').hidden = name !== 'live'; $('startTrack').hidden = true; $('review').hidden = name !== 'review';
     $('withTrackRow').hidden = !track || name !== 'idle';
     $('main').classList.toggle('review', name === 'review');
     $('clock').className = name === 'live' ? 'live' : '';
@@ -93,7 +98,14 @@
       parentOrigin = event.origin;
       $('title').textContent = message.track || 'Record without a track';
       $('intro').textContent = 'Make sure your voice comes through clearly over the track, while keeping the music loud enough to hear. You can listen back before you send.';
+      /* After-school absences: the student speaks first, then starts the track. */
+      speakFirst = !!message.speakFirst;
       if (message.audio instanceof Blob) { track = new Audio(URL.createObjectURL(message.audio)); track.preload = 'auto'; }
+      if (speakFirst) $('intro').innerHTML = '<b>First say the song, the page(s), and what I should be listening for.</b> Then ' + (track ? 'tap <b>Start the track</b> and sing.' : 'sing.') + ' Make sure your voice comes through clearly. You can listen back before you send.';
+      (Array.isArray(message.notes) ? message.notes : []).forEach(function (a) {
+        var h = document.createElement('h2'), p = document.createElement('p');
+        h.textContent = a.title; p.textContent = a.text; $('notes').append(h, p); $('notes').hidden = false;
+      });
       if (message.music) {
         message.music.items.forEach(function (p) { $('pdf').add(new Option(p.name, p.id)); });
         $('pdf').value = message.music.id; $('pdfRow').hidden = message.music.items.length < 2;
@@ -254,8 +266,8 @@
       left = false; recorder.start(1000); started = Date.now();
       $('clock').textContent = '0:00'; show('live'); say('Recording');
       if (track && $('withTrack').checked) {
-        track.muted = false; track.currentTime = 0;
-        track.play().catch(function () { say('Recording, but the track could not play on this device.', 'bad'); });
+        if (speakFirst) { $('startTrack').hidden = false; say('Recording. Speak first, then start the track.'); }
+        else playTrack();
       }
       tick = setInterval(function () {
         var s = (Date.now() - started) / 1000; $('clock').textContent = clock(s);
@@ -267,6 +279,11 @@
     }
     gate();
   };
+  function playTrack() {
+    track.muted = false; track.currentTime = 0;
+    track.play().catch(function () { say('Recording, but the track could not play on this device.', 'bad'); });
+  }
+  $('startTrack').onclick = function () { $('startTrack').hidden = true; say('Recording'); playTrack(); };
   $('stop').onclick = function () { if (recorder.state === 'recording') recorder.stop(); };
   $('again').onclick = function () { $('playback').pause(); blob = null; $('clock').textContent = '0:00'; say(''); show('idle'); };
   $('send').onclick = function () {

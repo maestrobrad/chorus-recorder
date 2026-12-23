@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>WHS Chorus Practice Room</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#fff; color:#0a1f44; font:18px/1.5 system-ui, Roboto, sans-serif; }
+  header { background:#0b3d91; color:#fff; }
+  header h1, main { max-width:640px; margin:0 auto; padding:26px 20px; }
+  h1 { font-size:30px; line-height:1.15; }
+  h2 { margin:40px 0 8px; font-size:21px; line-height:1.3; }
+  h3 { margin:22px 0 4px; font-size:18px; }
+  p { margin:0 0 18px; }
+  ol { margin:0; padding-left:26px; }
+  li { margin:6px 0; }
+  details { border:1px solid #b9c6e0; border-radius:8px; margin:0 0 10px; padding:0 18px; }
+  details[open] { padding-bottom:18px; }
+  summary { padding:14px 0; font-weight:700; color:#0b3d91; cursor:pointer; }
+  summary:focus-visible { outline:3px solid #f2a900; outline-offset:2px; }
+  .note { margin-top:18px; }
+  a.go { display:block; padding:16px 20px; font-size:20px; font-weight:700; text-align:center; color:#fff; background:#0b3d91; border-radius:8px; text-decoration:none; }
+  a.go:focus-visible { outline:3px solid #f2a900; outline-offset:2px; }
+</style>
+</head>
+<body>
+<header><h1>WHS Chorus Practice Room</h1></header>
+<main>
+  <p id="absence" hidden><strong>After-school absence:</strong> fill out the form from your email first. Then open the Practice Room to make your recording.</p>
+  <p>Sign in with your <strong>school</strong> Google account, not your personal Gmail.</p>
+
+  <!-- If the student link ever changes, replace the address inside the quotes on the next line. -->
+  <a class="go" id="go" href="https://script.google.com/a/macros/palmbeachschools.org/s/AKfycbwBiMN9hxoeM-QSbjmgJlM_r6b6k-_j5E7xH0d_Uf5WkVh4UOu4Yb3bVGe2yi45cvDT/exec">Open the Practice Room</a>
+
+  <h2>Did you see “Sorry, unable to open the file”?</h2>
+  <p>You may be signed in to your personal Google account. Choose your device to fix it:</p>
+
+  <details>
+    <summary>iPhone</summary>
+    <ol>
+      <li>Open <strong>Safari</strong> and tap the tabs button.</li>
+      <li>Switch to <strong>Private</strong> and open a new tab.</li>
+      <li>Go to <strong>whschorus.github.io</strong> and tap the blue button.</li>
+      <li>Sign in with your school account.</li>
+    </ol>
+    <h3>To stay signed in</h3>
+    <ol>
+      <li>In regular <strong>Safari</strong>, go to <strong>google.com</strong> and tap your picture.</li>
+      <li>Sign out of all accounts.</li>
+      <li>Come back to <strong>whschorus.github.io</strong>, tap the blue button, and sign in with only your school account.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>Android</summary>
+    <ol>
+      <li>Open <strong>Chrome</strong> and tap the three dots.</li>
+      <li>Tap <strong>New Incognito tab</strong>.</li>
+      <li>Go to <strong>whschorus.github.io</strong> and tap the blue button.</li>
+      <li>Sign in with your school account.</li>
+    </ol>
+    <h3>To stay signed in</h3>
+    <ol>
+      <li>Install the <strong>Firefox</strong> browser.</li>
+      <li>In Firefox, go to <strong>whschorus.github.io</strong> and tap the blue button.</li>
+      <li>Sign in with only your school account, and use Firefox for chorus from now on.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>Mac or PC</summary>
+    <ol>
+      <li>Open <strong>Chrome</strong> and click the three dots at the top right.</li>
+      <li>Click <strong>New Incognito window</strong>.</li>
+      <li>Go to <strong>whschorus.github.io</strong> and click the blue button.</li>
+      <li>Sign in with your school account.</li>
+    </ol>
+    <h3>To stay signed in</h3>
+    <ol>
+      <li>In Chrome, click your picture at the top right of the window, next to the three dots.</li>
+      <li>Add a new profile and sign in to it with your school account.</li>
+      <li>Use that profile’s window whenever you go to <strong>whschorus.github.io</strong>.</li>
+    </ol>
+  </details>
+
+  <p class="note">Private and Incognito windows ask you to sign in each time. The “stay signed in” steps fix that.</p>
+</main>
+<script>
+  /* Links in absence emails end with ?absence=code. Pass the code along. */
+  var code = new URLSearchParams(location.search).get('absence');
+  if (code !== null) {
+    document.getElementById('go').href += '?absence=' + code.replace(/\D/g, '');
+    document.getElementById('absence').hidden = false;
+  }
+</script>
+</body>
+</html>
